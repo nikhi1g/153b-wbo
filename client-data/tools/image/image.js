@@ -143,10 +143,7 @@
     var hitSize = 14 / scale;
     var handleX = bbox.r[0] + bbox.a[0];
     var handleY = bbox.r[1] + bbox.b[1];
-    return (
-      Math.abs(x - handleX) <= hitSize &&
-      Math.abs(y - handleY) <= hitSize
-    );
+    return Math.abs(x - handleX) <= hitSize && Math.abs(y - handleY) <= hitSize;
   }
 
   function sendUpdate(data) {
@@ -203,16 +200,19 @@
         var h = Math.max(1, img.height * scale);
         var x = Math.max(0, point.x - w / 2);
         var y = Math.max(0, point.y - h / 2);
-        Tools.drawAndSend({
-          type: "image",
-          id: Tools.generateUID("i"),
-          x: x,
-          y: y,
-          width: w,
-          height: h,
-          href: dataUrl,
-          opacity: Tools.getOpacity(),
-        }, imageTool);
+        Tools.drawAndSend(
+          {
+            type: "image",
+            id: Tools.generateUID("i"),
+            x: x,
+            y: y,
+            width: w,
+            height: h,
+            href: dataUrl,
+            opacity: Tools.getOpacity(),
+          },
+          imageTool,
+        );
       };
       img.src = dataUrl;
     };
