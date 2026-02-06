@@ -163,6 +163,33 @@ const Tools = {
     const pathstring = "M" + el.x + " " + el.y + "L" + el.x2 + " " + el.y2;
     return renderPath(el, pathstring);
   },
+  /**
+   * @return {string}
+   */
+  Image: function (el) {
+    if (!el.href) return "";
+    return (
+      "<image " +
+      (el.id ? 'id="' + htmlspecialchars(el.id) + '" ' : "") +
+      'x="' +
+      (el.x || 0) +
+      '" ' +
+      'y="' +
+      (el.y || 0) +
+      '" ' +
+      'width="' +
+      (el.width || 0) +
+      '" ' +
+      'height="' +
+      (el.height || 0) +
+      '" ' +
+      (el.opacity ? 'opacity="' + parseFloat(el.opacity) + '" ' : "") +
+      'href="' +
+      htmlspecialchars(el.href) +
+      '" ' +
+      "/>"
+    );
+  },
 };
 
 /**
