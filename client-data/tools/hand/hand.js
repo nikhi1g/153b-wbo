@@ -512,9 +512,20 @@
     }
   }
 
+  function isImageTarget(target) {
+    return (
+      target &&
+      target.classList &&
+      target.classList.contains("board-image")
+    );
+  }
+
   function press(x, y, evt, isTouchEvent) {
-    if (!handTool.secondary.active) startHand(x, y, evt, isTouchEvent);
-    else clickSelector(x, y, evt, isTouchEvent);
+    if (handTool.secondary.active || isImageTarget(evt.target)) {
+      clickSelector(x, y, evt, isTouchEvent);
+    } else {
+      startHand(x, y, evt, isTouchEvent);
+    }
   }
 
   function move(x, y, evt, isTouchEvent) {
