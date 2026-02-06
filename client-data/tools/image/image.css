@@ -1,3 +1,11 @@
 .board-image {
   cursor: move;
 }
+
+.image-resize-handle {
+  fill: #ffffff;
+  stroke: #111111;
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+  pointer-events: none;
+}

@@ -30,6 +30,8 @@
   var drawingArea = Tools.drawingArea;
   var pendingPoint = null;
   var dropInitialized = false;
+  var dragState = null;
+  var resizeHandle = createResizeHandle();
 
   function getEventPoint(evt) {
     var pageX = evt.pageX != null ? evt.pageX : evt.clientX + window.scrollX;
@@ -38,6 +40,24 @@
       x: pageX / Tools.getScale(),
       y: pageY / Tools.getScale(),
     };
+  }
+
+  function getTransformMatrix(elem) {
+    var transform = null;
+    for (var i = 0; i < elem.transform.baseVal.numberOfItems; ++i) {
+      var baseVal = elem.transform.baseVal[i];
+      if (baseVal.type === SVGTransform.SVG_TRANSFORM_MATRIX) {
+        transform = baseVal;
+        break;
+      }
+    }
+    if (transform == null) {
+      transform = elem.transform.baseVal.createSVGTransformFromMatrix(
+        Tools.svg.createSVGMatrix(),
+      );
+      elem.transform.baseVal.appendItem(transform);
+    }
+    return transform.matrix;
   }
 
   function createImageElement(data) {
@@ -68,6 +88,12 @@
       elem.setAttribute("href", data.href);
       elem.setAttributeNS("http://www.w3.org/1999/xlink", "href", data.href);
     }
+    if (data.transform) {
+      var tmatrix = getTransformMatrix(elem);
+      for (var key in data.transform) {
+        tmatrix[key] = data.transform[key];
+      }
+    }
   }
 
   function draw(data) {
@@ -86,6 +112,81 @@
       default:
         console.error("Image tool: unknown message", data);
     }
+  }
+
+  function createResizeHandle() {
+    var handle = Tools.createSVGElement("rect");
+    handle.setAttribute("class", "image-resize-handle");
+    handle.style.display = "none";
+    svg.appendChild(handle);
+    return handle;
+  }
+
+  function updateResizeHandle(elem) {
+    if (!elem) {
+      resizeHandle.style.display = "none";
+      return;
+    }
+    var bbox = elem.transformedBBox();
+    var scale = Tools.getScale();
+    var size = 10 / scale;
+    resizeHandle.setAttribute("width", size);
+    resizeHandle.setAttribute("height", size);
+    resizeHandle.setAttribute("x", bbox.r[0] + bbox.a[0] - size / 2);
+    resizeHandle.setAttribute("y", bbox.r[1] + bbox.b[1] - size / 2);
+    resizeHandle.style.display = "";
+  }
+
+  function pointNearHandle(x, y, elem) {
+    var bbox = elem.transformedBBox();
+    var scale = Tools.getScale();
+    var hitSize = 14 / scale;
+    var handleX = bbox.r[0] + bbox.a[0];
+    var handleY = bbox.r[1] + bbox.b[1];
+    return (
+      Math.abs(x - handleX) <= hitSize &&
+      Math.abs(y - handleY) <= hitSize
+    );
+  }
+
+  function sendUpdate(data) {
+    if (!dragState) return;
+    dragState.lastData = data;
+    var now = performance.now();
+    if (now - dragState.lastSend > 70) {
+      dragState.lastSend = now;
+      Tools.drawAndSend(data, imageTool);
+    } else {
+      draw(data);
+    }
+    updateResizeHandle(dragState.elem);
+  }
+
+  function startDrag(elem, x, y, evt) {
+    var bbox = elem.transformedBBox();
+    var tmatrix = getTransformMatrix(elem);
+    dragState = {
+      elem: elem,
+      mode: evt.shiftKey || pointNearHandle(x, y, elem) ? "resize" : "move",
+      start: { x: x, y: y },
+      bbox: {
+        x: bbox.r[0],
+        y: bbox.r[1],
+        w: Math.max(1, bbox.a[0]),
+        h: Math.max(1, bbox.b[1]),
+      },
+      transform: {
+        a: tmatrix.a,
+        b: tmatrix.b,
+        c: tmatrix.c,
+        d: tmatrix.d,
+        e: tmatrix.e,
+        f: tmatrix.f,
+      },
+      lastSend: 0,
+      lastData: null,
+    };
+    updateResizeHandle(elem);
   }
 
   function insertImageAt(file, point) {
@@ -137,8 +238,81 @@
 
   function press(x, y, evt) {
     evt.preventDefault();
+    if (
+      evt.target &&
+      evt.target.classList &&
+      evt.target.classList.contains("board-image")
+    ) {
+      startDrag(evt.target, x, y, evt);
+      return;
+    }
     pendingPoint = { x: x, y: y };
     fileInput.click();
+  }
+
+  function move(x, y, evt) {
+    if (!dragState) return;
+    evt.preventDefault();
+    if (dragState.mode === "move") {
+      var dx = x - dragState.start.x;
+      var dy = y - dragState.start.y;
+      sendUpdate({
+        type: "update",
+        id: dragState.elem.id,
+        transform: {
+          a: dragState.transform.a,
+          b: dragState.transform.b,
+          c: dragState.transform.c,
+          d: dragState.transform.d,
+          e: dragState.transform.e + dx,
+          f: dragState.transform.f + dy,
+        },
+      });
+      return;
+    }
+
+    var rx = (x - dragState.bbox.x) / dragState.bbox.w;
+    var ry = (y - dragState.bbox.y) / dragState.bbox.h;
+    if (evt.shiftKey) {
+      var r = Math.max(rx, ry);
+      rx = r;
+      ry = r;
+    }
+    rx = Math.max(0.05, rx);
+    ry = Math.max(0.05, ry);
+
+    var a = dragState.transform.a * rx;
+    var d = dragState.transform.d * ry;
+    var e =
+      dragState.bbox.x * (1 - rx) -
+      dragState.bbox.x * a +
+      (dragState.bbox.x * dragState.transform.a + dragState.transform.e) * rx;
+    var f =
+      dragState.bbox.y * (1 - ry) -
+      dragState.bbox.y * d +
+      (dragState.bbox.y * dragState.transform.d + dragState.transform.f) * ry;
+
+    sendUpdate({
+      type: "update",
+      id: dragState.elem.id,
+      transform: {
+        a: a,
+        b: dragState.transform.b,
+        c: dragState.transform.c,
+        d: d,
+        e: e,
+        f: f,
+      },
+    });
+  }
+
+  function release() {
+    if (!dragState) return;
+    if (dragState.lastData) {
+      Tools.drawAndSend(dragState.lastData, imageTool);
+    }
+    dragState = null;
+    updateResizeHandle(null);
   }
 
   function initDrop() {
@@ -161,6 +335,8 @@
     shortcut: "i",
     listeners: {
       press: press,
+      move: move,
+      release: release,
     },
     draw: draw,
     mouseCursor: "copy",
